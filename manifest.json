@@ -1,0 +1,11 @@
+{
+  "name": "Meter Mandiri",
+  "short_name": "Meter",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#F6FAFA",
+  "theme_color": "#0F6E73",
+  "icons": [
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Meter Mandiri</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0F6E73">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="layar">
+  <div class="kop">
+    <h1>Meter Mandiri</h1>
+    <span class="sub" id="label-pelanggan"></span>
+  </div>
+
+  <div id="pesan"></div>
+
+  <!-- LOGIN -->
+  <section id="view-login">
+    <h2>Masuk</h2>
+    <p class="keterangan">Masukkan email kamu, kami kirim kode 6 angka untuk masuk.</p>
+    <label for="input-email">Email</label>
+    <input type="email" id="input-email" placeholder="nama@email.com" autocomplete="email">
+    <button class="tombol-utama" id="btn-kirim-kode">Kirim kode masuk</button>
+
+    <div id="blok-kode" class="sembunyi">
+      <label for="input-otp" style="margin-top:16px">Kode dari email</label>
+      <input type="text" id="input-otp" inputmode="numeric" placeholder="123456">
+      <button class="tombol-utama" id="btn-verifikasi-kode">Masuk</button>
+    </div>
+  </section>
+
+  <!-- TAUTKAN KODE KLAIM -->
+  <section id="view-link" class="sembunyi">
+    <h2>Tautkan nomor pelanggan</h2>
+    <p class="keterangan">Masukkan kode klaim yang diberikan petugas untuk menautkan akun ini ke nomor pelanggan kamu.</p>
+    <label for="input-kode-klaim">Kode klaim</label>
+    <input type="text" id="input-kode-klaim" placeholder="Contoh: ABC123">
+    <button class="tombol-utama" id="btn-tautkan">Tautkan</button>
+    <button class="tombol-kedua" id="btn-tautkan-lagi">Tautkan nomor lain</button>
+  </section>
+
+  <!-- BERANDA -->
+  <section id="view-home" class="sembunyi">
+    <h2>Pilih nomor pelanggan</h2>
+    <select id="pilih-pelanggan"></select>
+
+    <div id="ringkasan-bulan"></div>
+
+    <button class="tombol-utama" id="btn-catat">Catat meter bulan ini</button>
+    <button class="tombol-kedua" id="btn-riwayat">Lihat riwayat</button>
+    <button class="tombol-kedua" id="btn-tambah-nomor">Tautkan nomor pelanggan lain</button>
+  </section>
+
+  <!-- CATAT METER -->
+  <section id="view-catat" class="sembunyi">
+    <h2>Catat meter — <span id="catat-periode"></span></h2>
+
+    <label>Foto meter</label>
+    <div class="kartu-foto" id="kartu-foto">
+      <span id="teks-kartu-foto">Ketuk untuk ambil foto meter</span>
+      <img id="preview-foto" class="sembunyi">
+    </div>
+    <input type="file" id="input-foto" accept="image/*" capture="environment" class="sembunyi">
+
+    <label for="input-angka">Angka meter</label>
+    <input type="number" id="input-angka" inputmode="decimal" placeholder="Contoh: 1234">
+
+    <button class="tombol-utama" id="btn-kirim-bacaan">Kirim</button>
+    <button class="tombol-kedua" id="btn-batal-catat">Batal</button>
+  </section>
+
+  <!-- RIWAYAT -->
+  <section id="view-riwayat" class="sembunyi">
+    <h2>Riwayat bacaan</h2>
+    <div id="daftar-riwayat"></div>
+    <button class="tombol-kedua" id="btn-kembali-riwayat">Kembali</button>
+  </section>
+
+  <a href="#" class="tautan-keluar sembunyi" id="btn-keluar">Keluar</a>
+</div>
+
+<script type="module">
+import { supabase, periodeSekarang, labelPeriode, labelStatus } from './supabase-client.js';
+import { kompresFoto } from './util.js';
+
+const $ = (id) => document.getElementById(id);
+const tampilkan = (id) => {
+  ['view-login','view-link','view-home','view-catat','view-riwayat'].forEach(v =>
+    $(v).classList.toggle('sembunyi', v !== id)
+  );
+};
+
+let pelangganTertaut = [];
+let nomorAktif = null;
+let fotoBlob = null;
+
+function pesan(teks, jenis = 'galat') {
+  $('pesan').innerHTML = teks
+    ? `<div class="pesan-${jenis === 'galat' ? 'galat' : 'oke'}">${teks}</div>`
+    : '';
+}
+
+// ---------- LOGIN ----------
+$('btn-kirim-kode').onclick = async () => {
+  const email = $('input-email').value.trim();
+  if (!email) return pesan('Isi email dulu.');
+  pesan('');
+  const { error } = await supabase.auth.signInWithOtp({ email });
+  if (error) return pesan(error.message);
+  $('blok-kode').classList.remove('sembunyi');
+  pesan('Kode terkirim, cek email kamu.', 'oke');
+};
+
+$('btn-verifikasi-kode').onclick = async () => {
+  const email = $('input-email').value.trim();
+  const token = $('input-otp').value.trim();
+  const { error } = await supabase.auth.verifyOtp({ email, token, type: 'email' });
+  if (error) return pesan(error.message);
+  pesan('');
+  await muatSetelahLogin();
+};
+
+// ---------- TAUTKAN KODE ----------
+$('btn-tautkan').onclick = async () => {
+  const kode = $('input-kode-klaim').value.trim();
+  if (!kode) return pesan('Isi kode klaim dulu.');
+  const { error } = await supabase.rpc('klaim_kode', { kode_input: kode });
+  if (error) return pesan(error.message);
+  pesan('Berhasil ditautkan.', 'oke');
+  await muatSetelahLogin();
+};
+
+$('btn-tautkan-lagi').onclick = () => tampilkan('view-home');
+$('btn-tambah-nomor').onclick = () => { pesan(''); tampilkan('view-link'); };
+
+// ---------- BERANDA ----------
+$('pilih-pelanggan').onchange = (e) => {
+  nomorAktif = e.target.value;
+  perbaruiRingkasan();
+};
+
+$('btn-catat').onclick = () => {
+  pesan('');
+  fotoBlob = null;
+  $('input-angka').value = '';
+  $('preview-foto').classList.add('sembunyi');
+  $('teks-kartu-foto').classList.remove('sembunyi');
+  $('catat-periode').textContent = labelPeriode(periodeSekarang());
+  tampilkan('view-catat');
+};
+
+$('btn-riwayat').onclick = async () => {
+  await muatRiwayat();
+  tampilkan('view-riwayat');
+};
+$('btn-kembali-riwayat').onclick = () => tampilkan('view-home');
+$('btn-batal-catat').onclick = () => tampilkan('view-home');
+
+// ---------- CATAT METER ----------
+$('kartu-foto').onclick = () => $('input-foto').click();
+$('input-foto').onchange = async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  pesan('Mengompres foto…', 'oke');
+  fotoBlob = await kompresFoto(file);
+  $('preview-foto').src = URL.createObjectURL(fotoBlob);
+  $('preview-foto').classList.remove('sembunyi');
+  $('teks-kartu-foto').classList.add('sembunyi');
+  pesan('');
+};
+
+$('btn-kirim-bacaan').onclick = async () => {
+  const angka = parseFloat($('input-angka').value);
+  if (!angka && angka !== 0) return pesan('Isi angka meter dulu.');
+  if (!fotoBlob) return pesan('Ambil foto meter dulu.');
+
+  pesan('Mengirim…', 'oke');
+  const periode = periodeSekarang();
+  const path = `${nomorAktif}/${periode}.jpg`;
+
+  const { error: errUpload } = await supabase.storage
+    .from('foto-meter')
+    .upload(path, fotoBlob, { upsert: true, contentType: 'image/jpeg' });
+  if (errUpload) return pesan(errUpload.message);
+
+  const { data: urlData } = supabase.storage.from('foto-meter').getPublicUrl(path);
+
+  const { data, error } = await supabase.rpc('kirim_bacaan', {
+    nomor_pelanggan_input: nomorAktif,
+    angka_input: angka,
+    foto_url_input: urlData.publicUrl
+  });
+  if (error) return pesan(error.message);
+
+  const hasil = data[0];
+  pesan(
+    hasil.status === 'menunggu'
+      ? 'Terkirim. Karena bacaan terlihat janggal, akan dicek admin dulu.'
+      : 'Terkirim dan langsung disetujui.',
+    'oke'
+  );
+  await perbaruiRingkasan();
+  tampilkan('view-home');
+};
+
+// ---------- RIWAYAT ----------
+async function muatRiwayat() {
+  const { data, error } = await supabase
+    .from('bacaan_meter')
+    .select('periode, angka_meter, status')
+    .eq('nomor_pelanggan', nomorAktif)
+    .order('periode', { ascending: false });
+  if (error) return pesan(error.message);
+
+  $('daftar-riwayat').innerHTML = data.length
+    ? data.map(b => `
+      <div class="daftar-item">
+        <div>
+          <div class="item-judul">${labelPeriode(b.periode)}</div>
+          <div class="item-sub">Angka: ${b.angka_meter}</div>
+        </div>
+        <span class="status status-${b.status}">${labelStatus(b.status)}</span>
+      </div>
+    `).join('')
+    : '<p class="keterangan">Belum ada riwayat.</p>';
+}
+
+// ---------- RINGKASAN BULAN INI ----------
+async function perbaruiRingkasan() {
+  const periode = periodeSekarang();
+  const { data } = await supabase
+    .from('bacaan_meter')
+    .select('status')
+    .eq('nomor_pelanggan', nomorAktif)
+    .eq('periode', periode)
+    .maybeSingle();
+
+  const el = $('ringkasan-bulan');
+  if (!data) {
+    el.innerHTML = `<p class="keterangan">Bulan ${labelPeriode(periode)} belum dicatat.</p>`;
+    $('btn-catat').disabled = false;
+  } else {
+    el.innerHTML = `<p class="keterangan">Bulan ${labelPeriode(periode)}: <strong class="status status-${data.status}">${labelStatus(data.status)}</strong>${data.status === 'menunggu' ? ' — kamu masih bisa mengoreksi.' : ''}</p>`;
+    $('btn-catat').disabled = data.status === 'disetujui' || data.status === 'ditolak';
+  }
+}
+
+// ---------- ALUR UTAMA ----------
+async function muatSetelahLogin() {
+  const { data: links } = await supabase
+    .from('akun_pelanggan_link')
+    .select('nomor_pelanggan, pelanggan(nama)');
+
+  pelangganTertaut = links || [];
+
+  if (pelangganTertaut.length === 0) {
+    tampilkan('view-link');
+    $('btn-tautkan-lagi').classList.add('sembunyi');
+    $('btn-keluar').classList.remove('sembunyi');
+    return;
+  }
+
+  $('pilih-pelanggan').innerHTML = pelangganTertaut
+    .map(p => `<option value="${p.nomor_pelanggan}">${p.nomor_pelanggan} — ${p.pelanggan.nama}</option>`)
+    .join('');
+  nomorAktif = pelangganTertaut[0].nomor_pelanggan;
+  $('label-pelanggan').textContent = pelangganTertaut.length === 1 ? pelangganTertaut[0].pelanggan.nama : '';
+  $('btn-tautkan-lagi').classList.remove('sembunyi');
+  $('btn-keluar').classList.remove('sembunyi');
+
+  await perbaruiRingkasan();
+  tampilkan('view-home');
+}
+
+$('btn-keluar').onclick = async (e) => {
+  e.preventDefault();
+  await supabase.auth.signOut();
+  location.reload();
+};
+
+// ---------- CEK SESI SAAT BUKA APLIKASI ----------
+(async () => {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (session) {
+    await muatSetelahLogin();
+  } else {
+    tampilkan('view-login');
+  }
+})();
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>

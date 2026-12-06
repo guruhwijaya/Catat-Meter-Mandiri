@@ -1,0 +1,218 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+:root {
+  --bg: #F6FAFA;
+  --surface: #FFFFFF;
+  --primary: #0F6E73;
+  --primary-dark: #0A4F52;
+  --text: #14242A;
+  --muted: #5C7275;
+  --border: #DCE6E6;
+  --pending: #B97B1E;
+  --approved: #1F7A52;
+  --rejected: #BD4238;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Inter', system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.layar {
+  max-width: 480px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 28px 20px 40px;
+  flex: 1;
+}
+
+.kop {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 24px;
+}
+
+.kop h1 {
+  font-size: 20px;
+  font-weight: 700;
+  margin: 0;
+  color: var(--primary-dark);
+}
+
+.kop .sub {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+h2 {
+  font-size: 17px;
+  font-weight: 600;
+  margin: 0 0 14px;
+}
+
+p.keterangan {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+  margin-top: -6px;
+  margin-bottom: 18px;
+}
+
+label {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+input[type="email"],
+input[type="text"],
+input[type="number"],
+select {
+  width: 100%;
+  font-size: 16px;
+  font-family: inherit;
+  padding: 13px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  margin-bottom: 16px;
+}
+
+input:focus, select:focus, button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+button, .tombol {
+  display: block;
+  width: 100%;
+  font-size: 16px;
+  font-weight: 600;
+  font-family: inherit;
+  padding: 15px 18px;
+  border-radius: 10px;
+  border: none;
+  cursor: pointer;
+  text-align: center;
+  text-decoration: none;
+}
+
+.tombol-utama {
+  background: var(--primary);
+  color: white;
+}
+.tombol-utama:active { background: var(--primary-dark); }
+
+.tombol-kedua {
+  background: var(--surface);
+  color: var(--primary);
+  border: 1px solid var(--primary);
+  margin-top: 10px;
+}
+
+.tombol-bahaya {
+  background: var(--surface);
+  color: var(--rejected);
+  border: 1px solid var(--rejected);
+}
+
+.tombol[disabled] { opacity: .5; cursor: default; }
+
+.kartu-foto {
+  position: relative;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  padding: 18px;
+  text-align: center;
+  color: var(--muted);
+  margin-bottom: 16px;
+}
+.kartu-foto img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin-top: 10px;
+}
+
+.daftar-item {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.daftar-item:last-child { border-bottom: none; }
+
+.item-judul { font-weight: 600; font-size: 15px; }
+.item-sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+
+.status {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 100px;
+  white-space: nowrap;
+}
+.status-menunggu { background: #FBF0DD; color: var(--pending); }
+.status-disetujui { background: #E3F3EA; color: var(--approved); }
+.status-ditolak, .status-perlu_kirim_ulang { background: #FAE6E4; color: var(--rejected); }
+
+.pesan-galat {
+  background: #FAE6E4;
+  color: var(--rejected);
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 14px;
+  margin-bottom: 16px;
+}
+
+.pesan-oke {
+  background: #E3F3EA;
+  color: var(--approved);
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 14px;
+  margin-bottom: 16px;
+}
+
+.tautan-keluar {
+  display: block;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 28px;
+  text-decoration: underline;
+}
+
+.sembunyi { display: none !important; }
+
+.antrean-foto {
+  width: 100%;
+  border-radius: 10px;
+  margin-bottom: 10px;
+  border: 1px solid var(--border);
+}
+
+.baris-aksi {
+  display: flex;
+  gap: 8px;
+}
+.baris-aksi button { flex: 1; font-size: 14px; padding: 12px; }

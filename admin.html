@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Meter Mandiri — Admin</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="layar">
+  <div class="kop">
+    <h1>Admin — Meter Mandiri</h1>
+  </div>
+
+  <div id="pesan"></div>
+
+  <!-- LOGIN -->
+  <section id="view-login">
+    <h2>Masuk admin</h2>
+    <label for="input-email">Email</label>
+    <input type="email" id="input-email" placeholder="admin@email.com">
+    <button class="tombol-utama" id="btn-kirim-kode">Kirim kode masuk</button>
+    <div id="blok-kode" class="sembunyi">
+      <label for="input-otp" style="margin-top:16px">Kode dari email</label>
+      <input type="text" id="input-otp" inputmode="numeric" placeholder="123456">
+      <button class="tombol-utama" id="btn-verifikasi-kode">Masuk</button>
+    </div>
+  </section>
+
+  <!-- DASHBOARD -->
+  <section id="view-dashboard" class="sembunyi">
+
+    <h2>Menunggu dicek</h2>
+    <div id="daftar-antrean"><p class="keterangan">Memuat…</p></div>
+
+    <h2 style="margin-top:28px">Buat kode klaim</h2>
+    <label for="input-nomor-klaim">Nomor pelanggan</label>
+    <input type="text" id="input-nomor-klaim" placeholder="Contoh: 045A">
+    <div id="nama-pratinjau" class="keterangan"></div>
+    <button class="tombol-utama" id="btn-buat-kode">Buat kode</button>
+    <div id="hasil-kode"></div>
+
+    <h2 style="margin-top:28px">Belum kirim bulan ini</h2>
+    <div id="daftar-belum-kirim"><p class="keterangan">Memuat…</p></div>
+
+    <h2 style="margin-top:28px">Ekspor</h2>
+    <button class="tombol-kedua" id="btn-ekspor">Unduh CSV bacaan disetujui</button>
+
+    <a href="#" class="tautan-keluar" id="btn-keluar">Keluar</a>
+  </section>
+</div>
+
+<script type="module">
+import { supabase, periodeSekarang, labelPeriode, labelStatus } from './supabase-client.js';
+
+const $ = (id) => document.getElementById(id);
+const tampilkan = (id) => {
+  ['view-login','view-dashboard'].forEach(v => $(v).classList.toggle('sembunyi', v !== id));
+};
+
+function pesan(teks, jenis = 'galat') {
+  $('pesan').innerHTML = teks
+    ? `<div class="pesan-${jenis === 'galat' ? 'galat' : 'oke'}">${teks}</div>`
+    : '';
+}
+
+// ---------- LOGIN ----------
+$('btn-kirim-kode').onclick = async () => {
+  const email = $('input-email').value.trim();
+  if (!email) return pesan('Isi email dulu.');
+  const { error } = await supabase.auth.signInWithOtp({ email });
+  if (error) return pesan(error.message);
+  $('blok-kode').classList.remove('sembunyi');
+  pesan('Kode terkirim, cek email.', 'oke');
+};
+
+$('btn-verifikasi-kode').onclick = async () => {
+  const email = $('input-email').value.trim();
+  const token = $('input-otp').value.trim();
+  const { error } = await supabase.auth.verifyOtp({ email, token, type: 'email' });
+  if (error) return pesan(error.message);
+  pesan('');
+  await muatDashboard();
+};
+
+$('btn-keluar').onclick = async (e) => {
+  e.preventDefault();
+  await supabase.auth.signOut();
+  location.reload();
+};
+
+// ---------- ANTREAN ----------
+async function muatAntrean() {
+  const { data, error } = await supabase
+    .from('bacaan_meter')
+    .select('id, nomor_pelanggan, angka_meter, foto_url, periode, pelanggan(nama)')
+    .eq('status', 'menunggu')
+    .order('dikirim_at', { ascending: true });
+
+  if (error) { $('daftar-antrean').innerHTML = `<p class="keterangan">${error.message}</p>`; return; }
+
+  $('daftar-antrean').innerHTML = data.length
+    ? data.map(b => `
+      <div class="daftar-item" style="flex-direction:column;align-items:stretch">
+        <div class="item-judul">${b.nomor_pelanggan} — ${b.pelanggan.nama}</div>
+        <div class="item-sub">${labelPeriode(b.periode)} · Angka: ${b.angka_meter}</div>
+        ${b.foto_url ? `<img class="antrean-foto" src="${b.foto_url}" alt="Foto meter">` : ''}
+        <div class="baris-aksi">
+          <button class="tombol-utama" data-aksi="setujui" data-id="${b.id}">Setujui</button>
+          <button class="tombol-bahaya" data-aksi="tolak" data-id="${b.id}">Tolak</button>
+          <button class="tombol-kedua" data-aksi="ulang" data-id="${b.id}">Minta kirim ulang</button>
+        </div>
+      </div>
+    `).join('')
+    : '<p class="keterangan">Tidak ada yang menunggu.</p>';
+
+  document.querySelectorAll('[data-aksi]').forEach(btn => {
+    btn.onclick = () => prosesBacaan(btn.dataset.id, btn.dataset.aksi);
+  });
+}
+
+async function prosesBacaan(id, aksi) {
+  const status = { setujui: 'disetujui', tolak: 'ditolak', ulang: 'perlu_kirim_ulang' }[aksi];
+  const { data: { user } } = await supabase.auth.getUser();
+  const { error } = await supabase
+    .from('bacaan_meter')
+    .update({ status, diproses_oleh: user.id, diproses_at: new Date().toISOString() })
+    .eq('id', id);
+  if (error) return pesan(error.message);
+  await muatAntrean();
+  await muatBelumKirim();
+}
+
+// ---------- BUAT KODE KLAIM ----------
+let debounceId;
+$('input-nomor-klaim').oninput = (e) => {
+  clearTimeout(debounceId);
+  const nomor = e.target.value.trim();
+  debounceId = setTimeout(async () => {
+    if (!nomor) { $('nama-pratinjau').textContent = ''; return; }
+    const { data } = await supabase
+      .from('pelanggan')
+      .select('nama')
+      .eq('nomor_pelanggan', nomor)
+      .maybeSingle();
+    $('nama-pratinjau').textContent = data ? `Nama: ${data.nama}` : 'Nomor pelanggan tidak ditemukan';
+  }, 300);
+};
+
+$('btn-buat-kode').onclick = async () => {
+  const nomor = $('input-nomor-klaim').value.trim();
+  if (!nomor) return pesan('Isi nomor pelanggan dulu.');
+  const kode = Math.random().toString(36).slice(2, 8).toUpperCase();
+  const { data: { user } } = await supabase.auth.getUser();
+  const { error } = await supabase
+    .from('kode_klaim')
+    .insert({ kode, nomor_pelanggan: nomor, dibuat_oleh: user.id });
+  if (error) return pesan(error.message);
+  $('hasil-kode').innerHTML = `<p class="pesan-oke">Kode untuk ${nomor}: <strong>${kode}</strong></p>`;
+};
+
+// ---------- BELUM KIRIM BULAN INI ----------
+async function muatBelumKirim() {
+  const periode = periodeSekarang();
+  const { data: semuaPelanggan } = await supabase
+    .from('pelanggan')
+    .select('nomor_pelanggan, nama')
+    .eq('aktif', true);
+
+  const { data: sudahKirim } = await supabase
+    .from('bacaan_meter')
+    .select('nomor_pelanggan')
+    .eq('periode', periode);
+
+  const sudah = new Set((sudahKirim || []).map(b => b.nomor_pelanggan));
+  const belum = (semuaPelanggan || []).filter(p => !sudah.has(p.nomor_pelanggan));
+
+  $('daftar-belum-kirim').innerHTML = belum.length
+    ? belum.map(p => `
+      <div class="daftar-item">
+        <div class="item-judul">${p.nomor_pelanggan} — ${p.nama}</div>
+      </div>
+    `).join('')
+    : '<p class="keterangan">Semua pelanggan aktif sudah kirim bulan ini.</p>';
+}
+
+// ---------- EKSPOR CSV ----------
+$('btn-ekspor').onclick = async () => {
+  const { data, error } = await supabase
+    .from('bacaan_meter')
+    .select('nomor_pelanggan, periode, angka_meter, dikirim_at, status, pelanggan(nama)')
+    .eq('status', 'disetujui')
+    .order('periode', { ascending: true });
+  if (error) return pesan(error.message);
+
+  const baris = [
+    ['nomor_pelanggan','nama','periode','angka','tanggal','status'],
+    ...data.map(b => [
+      b.nomor_pelanggan, b.pelanggan.nama, b.periode, b.angka_meter,
+      new Date(b.dikirim_at).toISOString().slice(0, 10), b.status
+    ])
+  ];
+  const csv = baris.map(r => r.map(v => `"${v}"`).join(',')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `bacaan-meter-${periodeSekarang()}.csv`;
+  a.click();
+};
+
+async function muatDashboard() {
+  tampilkan('view-dashboard');
+  await muatAntrean();
+  await muatBelumKirim();
+}
+
+(async () => {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (session) await muatDashboard();
+  else tampilkan('view-login');
+})();
+</script>
+</body>
+</html>
